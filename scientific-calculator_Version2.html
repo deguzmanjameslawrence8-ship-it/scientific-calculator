@@ -1,0 +1,1021 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body><title>Scientific Calculator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: a calculator case (LCD, memory row, function pad, number pad) beside a history panel; stacks on phones. */
+  :root {
+    --font-ui: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-lcd: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+
+    --page: #e4e7ee;
+    --case: #f3f4f8;
+    --fg: #1b2130;
+    --muted: #566073;
+    --line: #cdd2dd;
+    --shadow: 0 14px 34px rgba(24, 34, 64, 0.14);
+
+    --lcd: #d3dbc9;
+    --lcd-ink: #16201a;
+    --lcd-dim: #4d5b4a;
+    --lcd-line: #b4bfa9;
+
+    --key-num: #ffffff;
+    --key-fn: #dde1ea;
+    --key-op: #c6cfe4;
+    --key-edge: #b7bdcb;
+
+    --accent: #2c52d1;
+    --on-accent: #ffffff;
+    --danger: #a8241c;
+    --danger-key: #f3d9d6;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page: #111419;
+      --case: #1c2027;
+      --fg: #e7eaf1;
+      --muted: #9aa3b5;
+      --line: #303644;
+      --shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+
+      --lcd: #1a2421;
+      --lcd-ink: #d6e8d9;
+      --lcd-dim: #8ba08f;
+      --lcd-line: #2c3a35;
+
+      --key-num: #2b313c;
+      --key-fn: #242932;
+      --key-op: #313d58;
+      --key-edge: #0d0f13;
+
+      --accent: #7b97ff;
+      --on-accent: #0b1226;
+      --danger: #ff9a92;
+      --danger-key: #4a2a29;
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --page: #111419;
+    --case: #1c2027;
+    --fg: #e7eaf1;
+    --muted: #9aa3b5;
+    --line: #303644;
+    --shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+
+    --lcd: #1a2421;
+    --lcd-ink: #d6e8d9;
+    --lcd-dim: #8ba08f;
+    --lcd-line: #2c3a35;
+
+    --key-num: #2b313c;
+    --key-fn: #242932;
+    --key-op: #313d58;
+    --key-edge: #0d0f13;
+
+    --accent: #7b97ff;
+    --on-accent: #0b1226;
+    --danger: #ff9a92;
+    --danger-key: #4a2a29;
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.45;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 44px;
+  }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* ---------- Page frame ---------- */
+  .app {
+    max-width: 840px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 440px) minmax(0, 340px);
+    justify-content: center;
+    align-items: start;
+    gap: 20px 24px;
+  }
+  .intro { grid-column: 1 / -1; }
+  .intro h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .intro p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns: minmax(0, 1fr); max-width: 440px; }
+  }
+
+  /* ---------- Calculator case ---------- */
+  .device {
+    background: var(--case);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+
+  .lcd {
+    background: var(--lcd);
+    color: var(--lcd-ink);
+    border: 1px solid var(--lcd-line);
+    border-radius: 12px;
+    padding: 10px 14px 8px;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.16);
+    font-family: var(--font-lcd);
+  }
+  .lcd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .chips { display: flex; gap: 6px; }
+  .chip {
+    font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 1px 6px; border-radius: 4px; opacity: 0.3;
+    border: 1px solid currentColor;
+  }
+  .chip[data-on="true"] { opacity: 1; background: var(--lcd-ink); color: var(--lcd); border-color: var(--lcd-ink); }
+
+  .copy {
+    font: 500 11px var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--lcd-dim); background: transparent; border: 1px solid var(--lcd-line);
+    border-radius: 6px; padding: 2px 8px; cursor: pointer;
+  }
+  .copy:hover { color: var(--lcd-ink); border-color: var(--lcd-dim); }
+
+  .expr {
+    height: 30px; line-height: 30px; margin-top: 4px;
+    font-size: 18px; text-align: right; white-space: nowrap; color: var(--lcd-dim);
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  }
+  .expr::-webkit-scrollbar { display: none; }
+
+  .result {
+    height: 54px; line-height: 54px;
+    font-size: 40px; font-weight: 500; text-align: right; white-space: nowrap;
+    overflow: hidden; font-variant-numeric: tabular-nums;
+  }
+  .result[data-state="preview"] { color: var(--lcd-dim); }
+  .result[data-state="error"] { color: var(--danger); font-weight: 400; }
+
+  /* ---------- Keys ---------- */
+  .pad { display: grid; gap: 8px; margin-top: 10px; }
+  .pad-mem, .pad-fn { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .pad-num { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
+  .pad-mem { gap: 6px; margin-top: 12px; }
+
+  .key {
+    height: 46px; padding: 0; border: 0; border-radius: 10px;
+    background: var(--key-fn); color: var(--fg);
+    font: 500 15px/1 var(--font-ui);
+    box-shadow: 0 2px 0 var(--key-edge);
+    cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation; -webkit-appearance: none; appearance: none;
+    transition: transform 0.06s ease, box-shadow 0.06s ease;
+  }
+  .key:active { transform: translateY(2px); box-shadow: 0 0 0 var(--key-edge); }
+  .key:focus-visible, .copy:focus-visible, .hist-item:focus-visible, .link-btn:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .key:hover { background-image: linear-gradient(rgba(128, 128, 128, 0.14), rgba(128, 128, 128, 0.14)); }
+  }
+  .key sup { font-size: 0.68em; line-height: 0; position: relative; top: -0.45em; vertical-align: baseline; margin-left: 1px; }
+
+  .key.mem {
+    height: 30px; font-size: 12px; letter-spacing: 0.04em; color: var(--muted);
+    background: transparent; box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px;
+  }
+  .key.mem:active { transform: none; background: var(--key-fn); }
+  .key.num { background: var(--key-num); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .key.op { background: var(--key-op); font-size: 21px; }
+  .key.clear { background: var(--danger-key); color: var(--danger); font-size: 17px; }
+  .key.eq { background: var(--accent); color: var(--on-accent); font-size: 24px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28); }
+  .key.toggle[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+  /* ---------- History ---------- */
+  .history {
+    background: var(--case); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px; min-width: 0;
+  }
+  .history-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .history h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .link-btn { font: 500 13px var(--font-ui); color: var(--accent); background: none; border: 0; padding: 2px 4px; cursor: pointer; border-radius: 4px; }
+  .history-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 340px; overflow-y: auto; }
+  .history-list li + li { border-top: 1px solid var(--line); }
+  .hist-item {
+    display: block; width: 100%; text-align: right; background: none; border: 0; cursor: pointer;
+    padding: 9px 4px; color: var(--fg); font-family: var(--font-lcd); border-radius: 6px; min-width: 0;
+  }
+  .hist-expr { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .hist-result { display: block; font-size: 19px; font-weight: 500; overflow-wrap: anywhere; }
+  .hist-meta { font: 500 10px var(--font-ui); letter-spacing: 0.08em; color: var(--muted); }
+  .history-empty { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+
+  .shortcuts { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .shortcuts dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 0; }
+  .shortcuts dt { font-family: var(--font-lcd); color: var(--fg); }
+  .shortcuts dd { margin: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .key { transition: none; }
+  }
+</style>
+
+<main class="app">
+  <header class="intro">
+    <h1>Scientific Calculator</h1>
+    <p>Degrees and radians, memory, history and keyboard input.</p>
+  </header>
+
+  <section class="device" aria-label="Calculator">
+    <div class="lcd">
+      <div class="lcd-bar">
+        <div class="chips" aria-hidden="true">
+          <span class="chip" id="chip-angle" data-on="true">DEG</span>
+          <span class="chip" id="chip-second" data-on="false">2nd</span>
+          <span class="chip" id="chip-mem" data-on="false">M</span>
+        </div>
+        <button type="button" class="copy" id="copy" aria-label="Copy result">Copy</button>
+      </div>
+      <div class="expr" id="expr"></div>
+      <div class="result" id="result" data-state="idle">0</div>
+    </div>
+    <div class="pad pad-mem" id="pad-mem"></div>
+    <div class="pad pad-fn" id="pad-fn"></div>
+    <div class="pad pad-num" id="pad-num"></div>
+  </section>
+
+  <aside class="history" aria-label="History">
+    <div class="history-head">
+      <h2>History</h2>
+      <button type="button" class="link-btn" id="history-clear">Clear</button>
+    </div>
+    <ul class="history-list" id="history-list"></ul>
+    <p class="history-empty" id="history-empty">Finished calculations appear here. Select one to edit it.</p>
+    <div class="shortcuts">
+      Keyboard
+      <dl>
+        <dt>Enter</dt><dd>Calculate</dd>
+        <dt>Esc</dt><dd>Clear all</dd>
+        <dt>Backspace</dt><dd>Delete last entry</dd>
+        <dt>s c t</dt><dd>sin, cos, tan</dd>
+        <dt>l g r</dt><dd>ln, log, square root</dd>
+        <dt>p e a</dt><dd>π, e, last answer</dd>
+      </dl>
+    </div>
+  </aside>
+</main>
+<div class="sr-only" id="live" role="status" aria-live="polite"></div>
+
+<!-- ======================= Math engine (no DOM, no eval) ======================= -->
+<script id="engine">
+const Calc = (() => {
+  'use strict';
+
+  class CalcError extends Error {}
+
+  const FUNCTIONS = new Set([
+    'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh',
+    'ln', 'log', 'sqrt', 'cbrt', 'abs', 'exp',
+  ]);
+  const CONSTANTS = { pi: Math.PI, e: Math.E };
+
+  /** Round to 12 significant digits so 0.1 + 0.2 reads 0.3. */
+  function clean(x) {
+    if (!Number.isFinite(x)) return x;
+    const rounded = Number(x.toPrecision(12));
+    return rounded === 0 ? 0 : rounded;
+  }
+
+  /** Turn an expression string into tokens. Accepts × ÷ − π √ ∛ and Ans. */
+  function tokenize(source) {
+    const text = source
+      .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
+      .replace(/π/g, ' pi ').replace(/√/g, ' sqrt ').replace(/∛/g, ' cbrt ')
+      .replace(/Ans/g, ' ans ');
+
+    const tokens = [];
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      if (/\s/.test(ch)) { i++; continue; }
+
+      const rest = text.slice(i);
+      const number = /^(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/.exec(rest);
+      if (number) {
+        if (text[i + number[0].length] === '.') throw new CalcError('Invalid number');
+        tokens.push({ type: 'num', value: parseFloat(number[0]) });
+        i += number[0].length;
+        continue;
+      }
+
+      const word = /^[a-z]+/.exec(rest);
+      if (word) {
+        const name = word[0];
+        if (FUNCTIONS.has(name)) tokens.push({ type: 'fn', value: name });
+        else if (name in CONSTANTS) tokens.push({ type: 'num', value: CONSTANTS[name] });
+        else if (name === 'ans') tokens.push({ type: 'ans' });
+        else if (name === 'mod') tokens.push({ type: 'op', value: 'mod' });
+        else throw new CalcError(`Unknown "${name}"`);
+        i += name.length;
+        continue;
+      }
+
+      if (ch === 'E') throw new CalcError('Incomplete exponent');
+      if ('+-*/^()!%'.includes(ch)) { tokens.push({ type: 'op', value: ch }); i++; continue; }
+      throw new CalcError(`Unexpected "${ch}"`);
+    }
+    return tokens;
+  }
+
+  function factorial(n) {
+    if (!Number.isInteger(n) || n < 0) throw new CalcError('Factorial needs a whole number');
+    if (n > 170) throw new CalcError('Result too large');
+    let result = 1;
+    for (let k = 2; k <= n; k++) result *= k;
+    return result;
+  }
+
+  /**
+   * Evaluate an expression.
+   * Grammar (lowest to highest precedence):
+   *   expr    = term (("+" | "-") term)*
+   *   term    = unary (("*" | "/" | "mod" | implicit) unary)*
+   *   unary   = ("-" | "+") unary | power
+   *   power   = postfix ("^" unary)?          right-associative
+   *   postfix = primary ("!" | "%")*
+   *   primary = number | ans | fn "(" expr ")" | "(" expr ")"
+   */
+  function evaluate(source, options = {}) {
+    const degrees = (options.angle || 'deg') === 'deg';
+    const previousAnswer = options.ans ?? 0;
+
+    const opens = (source.match(/\(/g) || []).length;
+    const closes = (source.match(/\)/g) || []).length;
+    if (closes > opens) throw new CalcError('Unmatched )');
+    const tokens = tokenize(source + ')'.repeat(opens - closes));
+    if (tokens.length === 0) throw new CalcError('Empty expression');
+
+    let pos = 0;
+    const peek = () => tokens[pos];
+    const isOp = (value) => peek() && peek().type === 'op' && peek().value === value;
+    const startsOperand = (tk) =>
+      tk && (tk.type === 'num' || tk.type === 'ans' || tk.type === 'fn' || (tk.type === 'op' && tk.value === '('));
+
+    const toRadians = (x) => (degrees ? (x * Math.PI) / 180 : x);
+    const fromRadians = (x) => (degrees ? (x * 180) / Math.PI : x);
+    const guard = (x) => {
+      if (Number.isNaN(x)) throw new CalcError('Invalid input');
+      if (!Number.isFinite(x)) throw new CalcError('Result too large');
+      return x;
+    };
+    const snap = (x) => (Math.abs(x) < 1e-15 ? 0 : x);
+
+    function applyFunction(name, x) {
+      switch (name) {
+        case 'sin': return snap(Math.sin(toRadians(x)));
+        case 'cos': return snap(Math.cos(toRadians(x)));
+        case 'tan': {
+          const r = toRadians(x);
+          if (Math.abs(Math.cos(r)) < 1e-12) throw new CalcError('Undefined');
+          return snap(Math.tan(r));
+        }
+        case 'asin':
+          if (Math.abs(x) > 1) throw new CalcError('Invalid input');
+          return fromRadians(Math.asin(x));
+        case 'acos':
+          if (Math.abs(x) > 1) throw new CalcError('Invalid input');
+          return fromRadians(Math.acos(x));
+        case 'atan': return fromRadians(Math.atan(x));
+        case 'sinh': return guard(Math.sinh(x));
+        case 'cosh': return guard(Math.cosh(x));
+        case 'tanh': return Math.tanh(x);
+        case 'ln':
+          if (x <= 0) throw new CalcError('Invalid input');
+          return Math.log(x);
+        case 'log':
+          if (x <= 0) throw new CalcError('Invalid input');
+          return Math.log10(x);
+        case 'sqrt':
+          if (x < 0) throw new CalcError('Invalid input');
+          return Math.sqrt(x);
+        case 'cbrt': return Math.cbrt(x);
+        case 'abs': return Math.abs(x);
+        case 'exp': return guard(Math.exp(x));
+        default: throw new CalcError(`Unknown "${name}"`);
+      }
+    }
+
+    function parseExpr() {
+      let value = parseTerm();
+      while (isOp('+') || isOp('-')) {
+        const op = tokens[pos++].value;
+        const right = parseTerm();
+        value = op === '+' ? value + right : value - right;
+      }
+      return value;
+    }
+
+    function parseTerm() {
+      let value = parseUnary();
+      for (;;) {
+        const tk = peek();
+        if (tk && tk.type === 'op' && (tk.value === '*' || tk.value === '/' || tk.value === 'mod')) {
+          pos++;
+          const right = parseUnary();
+          if (tk.value === '*') {
+            value *= right;
+          } else {
+            if (right === 0) throw new CalcError('Cannot divide by zero');
+            value = tk.value === '/' ? value / right : value - right * Math.floor(value / right);
+          }
+        } else if (startsOperand(tk)) {
+          value *= parsePower(); // implicit multiplication: 2π, 3(4+1), 2sin(30)
+        } else {
+          return value;
+        }
+      }
+    }
+
+    function parseUnary() {
+      if (isOp('-')) { pos++; return -parseUnary(); }
+      if (isOp('+')) { pos++; return parseUnary(); }
+      return parsePower();
+    }
+
+    function parsePower() {
+      const base = parsePostfix();
+      if (!isOp('^')) return base;
+      pos++;
+      const exponent = parseUnary();
+      if (base === 0 && exponent < 0) throw new CalcError('Cannot divide by zero');
+      return guard(Math.pow(base, exponent));
+    }
+
+    function parsePostfix() {
+      let value = parsePrimary();
+      for (;;) {
+        if (isOp('!')) { pos++; value = factorial(value); }
+        else if (isOp('%')) { pos++; value /= 100; }
+        else return value;
+      }
+    }
+
+    function parsePrimary() {
+      const tk = tokens[pos++];
+      if (!tk) throw new CalcError('Incomplete expression');
+      if (tk.type === 'num') return tk.value;
+      if (tk.type === 'ans') return previousAnswer;
+      if (tk.type === 'fn') {
+        if (!isOp('(')) throw new CalcError(`Missing ( after ${tk.value}`);
+        pos++;
+        const argument = parseExpr();
+        if (!isOp(')')) throw new CalcError('Missing )');
+        pos++;
+        return applyFunction(tk.value, argument);
+      }
+      if (tk.type === 'op' && tk.value === '(') {
+        const inner = parseExpr();
+        if (!isOp(')')) throw new CalcError('Missing )');
+        pos++;
+        return inner;
+      }
+      throw new CalcError(`Unexpected "${tk.value}"`);
+    }
+
+    const value = parseExpr();
+    if (pos < tokens.length) throw new CalcError(`Unexpected "${tokens[pos].value}"`);
+    return clean(guard(value));
+  }
+
+  /** Format a number for the display (ASCII minus; the UI swaps in "−"). */
+  function format(x) {
+    if (x === 0) return '0';
+    const magnitude = Math.abs(x);
+    if (magnitude >= 1e12 || magnitude < 1e-6) {
+      const [mantissa, exponent] = x.toExponential(11).split('e');
+      const trimmed = mantissa.includes('.') ? mantissa.replace(/\.?0+$/, '') : mantissa;
+      return `${trimmed}E${exponent.replace('+', '')}`;
+    }
+    return String(x);
+  }
+
+  return { evaluate, format, clean, CalcError };
+})();
+if (typeof module !== 'undefined') module.exports = Calc;
+</script>
+
+<!-- ======================= Interface ======================= -->
+<script id="ui">
+(() => {
+  'use strict';
+
+  const MINUS = '−';
+  const HISTORY_KEY = 'sci-calc-history-v1';
+  const HISTORY_LIMIT = 30;
+  const EXPRESSION_LIMIT = 200;
+  const PLAIN_NUMBER = /^−?(?:\d+\.?\d*|\.\d+)(?:E[+−-]?\d+)?$/;
+  const TAIL_TOKEN = /(?:a?(?:sin|cos|tan)h?\(|ln\(|log\(|√\(|∛\(|abs\(|exp\(| mod |Ans|.)$/;
+
+  /* ---------- Key layout (single source of truth) ---------- */
+  const digit = (n) => ({ label: String(n), insert: String(n), kind: 'digit', cls: 'num' });
+
+  const MEMORY_KEYS = [
+    { label: 'MC', act: 'mc', cls: 'mem', aria: 'Memory clear' },
+    { label: 'MR', act: 'mr', cls: 'mem', aria: 'Memory recall' },
+    { label: 'M+', act: 'mplus', cls: 'mem', aria: 'Add to memory' },
+    { label: 'M−', act: 'mminus', cls: 'mem', aria: 'Subtract from memory' },
+    { label: 'MS', act: 'ms', cls: 'mem', aria: 'Store in memory' },
+  ];
+
+  const FUNCTION_KEYS = [
+    { label: '2nd', act: 'second', cls: 'toggle', aria: 'Second function' },
+    { label: 'sin', alt: 'sin<sup>−1</sup>', insert: 'sin(', altInsert: 'asin(', kind: 'fn', aria: 'Sine', altAria: 'Inverse sine' },
+    { label: 'cos', alt: 'cos<sup>−1</sup>', insert: 'cos(', altInsert: 'acos(', kind: 'fn', aria: 'Cosine', altAria: 'Inverse cosine' },
+    { label: 'tan', alt: 'tan<sup>−1</sup>', insert: 'tan(', altInsert: 'atan(', kind: 'fn', aria: 'Tangent', altAria: 'Inverse tangent' },
+    { label: '|x|', insert: 'abs(', kind: 'fn', aria: 'Absolute value' },
+
+    { label: 'ln', alt: 'e<sup>x</sup>', insert: 'ln(', altInsert: 'exp(', kind: 'fn', aria: 'Natural log', altAria: 'e to the power x' },
+    { label: 'log', alt: '10<sup>x</sup>', insert: 'log(', altInsert: '10^(', kind: 'fn', aria: 'Log base 10', altAria: '10 to the power x' },
+    { label: '√', alt: '∛', insert: '√(', altInsert: '∛(', kind: 'fn', aria: 'Square root', altAria: 'Cube root' },
+    { label: 'x<sup>2</sup>', alt: 'x<sup>3</sup>', insert: '^2', altInsert: '^3', kind: 'postfix', aria: 'Square', altAria: 'Cube' },
+    { label: 'x<sup>y</sup>', insert: '^', kind: 'op', aria: 'Power' },
+
+    { label: 'π', insert: 'π', kind: 'const', aria: 'Pi' },
+    { label: 'e', insert: 'e', kind: 'const', aria: 'Euler number' },
+    { label: '(', insert: '(', kind: 'open', aria: 'Open parenthesis' },
+    { label: ')', insert: ')', kind: 'close', aria: 'Close parenthesis' },
+    { label: 'mod', insert: ' mod ', kind: 'op', aria: 'Modulo' },
+
+    { label: '1/x', insert: '^(−1)', kind: 'postfix', aria: 'Reciprocal' },
+    { label: 'x!', insert: '!', kind: 'postfix', aria: 'Factorial' },
+    { label: 'Ans', insert: 'Ans', kind: 'const', aria: 'Last answer' },
+    { label: 'EE', insert: 'E', kind: 'ee', aria: 'Times ten to the power' },
+    { label: 'DEG', act: 'angle', cls: 'toggle', aria: 'Angle mode' },
+  ];
+
+  const NUMBER_KEYS = [
+    { label: 'AC', act: 'clear', cls: 'clear', aria: 'All clear' },
+    { label: '⌫', act: 'back', cls: 'op', aria: 'Backspace' },
+    { label: '%', insert: '%', kind: 'postfix', cls: 'op', aria: 'Percent' },
+    { label: '÷', insert: '÷', kind: 'op', cls: 'op', aria: 'Divide' },
+    digit(7), digit(8), digit(9),
+    { label: '×', insert: '×', kind: 'op', cls: 'op', aria: 'Multiply' },
+    digit(4), digit(5), digit(6),
+    { label: '−', insert: MINUS, kind: 'op', cls: 'op', aria: 'Subtract' },
+    digit(1), digit(2), digit(3),
+    { label: '+', insert: '+', kind: 'op', cls: 'op', aria: 'Add' },
+    { label: '±', act: 'sign', cls: 'num', aria: 'Change sign' },
+    digit(0),
+    { label: '.', insert: '.', kind: 'decimal', cls: 'num', aria: 'Decimal point' },
+    { label: '=', act: 'equals', cls: 'eq', aria: 'Equals' },
+  ];
+
+  const KEYBOARD = {
+    '+': { insert: '+', kind: 'op' },
+    '-': { insert: MINUS, kind: 'op' },
+    '*': { insert: '×', kind: 'op' },
+    x: { insert: '×', kind: 'op' },
+    '/': { insert: '÷', kind: 'op' },
+    '^': { insert: '^', kind: 'op' },
+    '(': { insert: '(', kind: 'open' },
+    ')': { insert: ')', kind: 'close' },
+    '!': { insert: '!', kind: 'postfix' },
+    '%': { insert: '%', kind: 'postfix' },
+    '.': { insert: '.', kind: 'decimal' },
+    ',': { insert: '.', kind: 'decimal' },
+    p: { insert: 'π', kind: 'const' },
+    e: { insert: 'e', kind: 'const' },
+    a: { insert: 'Ans', kind: 'const' },
+    s: { insert: 'sin(', kind: 'fn' },
+    c: { insert: 'cos(', kind: 'fn' },
+    t: { insert: 'tan(', kind: 'fn' },
+    l: { insert: 'ln(', kind: 'fn' },
+    g: { insert: 'log(', kind: 'fn' },
+    r: { insert: '√(', kind: 'fn' },
+    E: { insert: 'E', kind: 'ee' },
+  };
+
+  /* ---------- State ---------- */
+  const state = {
+    expr: '',
+    done: false,        // true right after "=": the expression shows its result
+    error: null,
+    angle: 'deg',
+    second: false,
+    ans: 0,
+    mem: 0,
+    hasMem: false,
+    history: loadHistory(),
+  };
+
+  /* ---------- DOM ---------- */
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    expr: $('expr'), result: $('result'), live: $('live'), copy: $('copy'),
+    chipAngle: $('chip-angle'), chipSecond: $('chip-second'), chipMem: $('chip-mem'),
+    historyList: $('history-list'), historyEmpty: $('history-empty'), historyClear: $('history-clear'),
+  };
+  const buttons = new Map(); // button -> key spec
+
+  function buildPad(container, keys) {
+    for (const spec of keys) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `key ${spec.cls || 'fn'}`;
+      button.innerHTML = spec.label;
+      button.setAttribute('aria-label', spec.aria || button.textContent);
+      if (spec.act === 'second') button.setAttribute('aria-pressed', 'false');
+      buttons.set(button, spec);
+      container.appendChild(button);
+    }
+  }
+
+  /* ---------- Helpers ---------- */
+  const opts = () => ({ angle: state.angle, ans: state.ans });
+  const show = (x) => Calc.format(x).replace(/-/g, MINUS);
+  const count = (text, ch) => text.split(ch).length - 1;
+
+  function tryEvaluate(expr) {
+    try { return Calc.evaluate(expr, opts()); } catch { return null; }
+  }
+
+  function currentValue() {
+    if (state.done) return state.ans;
+    return state.expr ? tryEvaluate(state.expr) : null;
+  }
+
+  /* ---------- Editing ---------- */
+  function insert(text, kind) {
+    const s = state;
+    if (s.expr.length >= EXPRESSION_LIMIT) return;
+    if (s.done && (kind === 'close' || kind === 'ee')) return;
+
+    if (s.done) {
+      if (['digit', 'decimal', 'const', 'fn', 'open'].includes(kind)) s.expr = '';
+      else s.expr = 'Ans';
+      s.done = false;
+    }
+    s.error = null;
+
+    switch (kind) {
+      case 'digit':
+      case 'const':
+      case 'fn':
+      case 'open':
+        s.expr += text;
+        break;
+
+      case 'decimal': {
+        if (/E[+−-]?\d*$/.test(s.expr)) return;
+        const current = /(\d*\.?\d*)$/.exec(s.expr)[1];
+        if (current.includes('.')) return;
+        s.expr += current === '' ? '0.' : '.';
+        break;
+      }
+
+      case 'op': {
+        if (!s.expr) { s.expr = text === MINUS ? MINUS : `Ans${text}`; break; }
+        if (text === MINUS) {
+          s.expr = /[−+]$/.test(s.expr) ? s.expr.slice(0, -1) + MINUS : s.expr + MINUS;
+        } else if (/\($/.test(s.expr)) {
+          return;
+        } else if (/( mod |[+×÷^−])$/.test(s.expr)) {
+          s.expr = s.expr.replace(/( mod |[+×÷^−])$/, text);
+        } else {
+          s.expr += text;
+        }
+        break;
+      }
+
+      case 'postfix':
+        if (!s.expr) s.expr = `Ans${text}`;
+        else if (/(?:[+−×÷^(]| mod |E)$/.test(s.expr)) return;
+        else s.expr += text;
+        break;
+
+      case 'close':
+        if (count(s.expr, '(') > count(s.expr, ')') && !/[(+−×÷^]$/.test(s.expr)) s.expr += text;
+        break;
+
+      case 'ee':
+        if (/\d$/.test(s.expr) && !/E[+−-]?\d*$/.test(s.expr)) s.expr += text;
+        break;
+    }
+  }
+
+  const actions = {
+    second() { state.second = !state.second; },
+
+    angle() { state.angle = state.angle === 'deg' ? 'rad' : 'deg'; },
+
+    clear() { state.expr = ''; state.done = false; state.error = null; },
+
+    back() {
+      state.done = false;
+      state.error = null;
+      state.expr = state.expr.replace(TAIL_TOKEN, '');
+    },
+
+    equals() {
+      if (!state.expr || state.done) return;
+      try {
+        const value = Calc.evaluate(state.expr, opts());
+        const entry = {
+          expr: state.expr,
+          result: show(value),
+          angle: state.angle,
+          ans: `(${show(state.ans)})`,
+        };
+        state.history.unshift(entry);
+        state.history.length = Math.min(state.history.length, HISTORY_LIMIT);
+        saveHistory();
+        state.ans = value;
+        state.done = true;
+        state.error = null;
+        announce(`Result ${show(value)}`);
+      } catch (err) {
+        state.error = err instanceof Calc.CalcError ? err.message : 'Math error';
+        announce(state.error);
+      }
+    },
+
+    sign() {
+      const s = state;
+      if (s.done) { s.expr = `${MINUS}Ans`; s.done = false; return; }
+      s.error = null;
+      if (!s.expr) { s.expr = MINUS; return; }
+      if (PLAIN_NUMBER.test(s.expr)) {
+        s.expr = s.expr.startsWith(MINUS) ? s.expr.slice(1) : MINUS + s.expr;
+        return;
+      }
+      const wrapped = /\(−(\d+\.?\d*|\.\d+)(E[+−-]?\d+)?\)$/;
+      const tail = /(\d+\.?\d*|\.\d+)(E[+−-]?\d+)?$/;
+      if (wrapped.test(s.expr)) s.expr = s.expr.replace(wrapped, (_, n, e = '') => n + e);
+      else if (tail.test(s.expr)) s.expr = s.expr.replace(tail, (m) => `(${MINUS}${m})`);
+      else if (s.expr.endsWith(MINUS)) s.expr = s.expr.slice(0, -1);
+      else if (/[+×÷^(]$/.test(s.expr)) s.expr += MINUS;
+    },
+
+    mc() { state.mem = 0; state.hasMem = false; },
+
+    mr() {
+      const text = show(state.mem);
+      insert(state.mem < 0 ? `(${text})` : text, 'const');
+    },
+
+    ms() {
+      const value = currentValue();
+      if (value === null) return;
+      state.mem = value;
+      state.hasMem = true;
+    },
+
+    mplus() { changeMemory(1); },
+    mminus() { changeMemory(-1); },
+  };
+
+  function changeMemory(direction) {
+    const value = currentValue();
+    if (value === null) return;
+    state.mem = Calc.clean(state.mem + direction * value);
+    state.hasMem = true;
+  }
+
+  function press(spec) {
+    if (spec.act) {
+      actions[spec.act]();
+    } else {
+      const useAlt = state.second && spec.altInsert;
+      insert(useAlt ? spec.altInsert : spec.insert, spec.kind);
+      if (useAlt) state.second = false;
+    }
+    render();
+  }
+
+  /* ---------- History ---------- */
+  function loadHistory() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      if (!Array.isArray(stored)) return [];
+      return stored
+        .filter((e) => e && typeof e.expr === 'string' && typeof e.result === 'string')
+        .map((e) => ({
+          expr: e.expr,
+          result: e.result,
+          angle: e.angle === 'rad' ? 'rad' : 'deg',
+          ans: typeof e.ans === 'string' ? e.ans : '(0)',
+        }))
+        .slice(0, HISTORY_LIMIT);
+    } catch { return []; }
+  }
+
+  function saveHistory() {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history)); } catch { /* storage unavailable */ }
+  }
+
+  function renderHistory() {
+    el.historyList.textContent = '';
+    state.history.forEach((entry, index) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'hist-item';
+      button.dataset.index = String(index);
+      button.setAttribute('aria-label', `Edit ${entry.expr} equals ${entry.result}`);
+
+      const meta = document.createElement('span');
+      meta.className = 'hist-meta';
+      meta.textContent = entry.angle.toUpperCase();
+      const expr = document.createElement('span');
+      expr.className = 'hist-expr';
+      expr.textContent = entry.expr;
+      const result = document.createElement('span');
+      result.className = 'hist-result';
+      result.textContent = `= ${entry.result}`;
+
+      button.append(meta, expr, result);
+      item.appendChild(button);
+      el.historyList.appendChild(item);
+    });
+    el.historyEmpty.hidden = state.history.length > 0;
+    el.historyClear.hidden = state.history.length === 0;
+  }
+
+  /* ---------- Rendering ---------- */
+  function fitText(node, maxSize, minSize) {
+    let size = maxSize;
+    node.style.fontSize = `${size}px`;
+    while (node.scrollWidth > node.clientWidth && size > minSize) {
+      size -= 2;
+      node.style.fontSize = `${size}px`;
+    }
+  }
+
+  function render() {
+    let exprText = '';
+    let resultText = ' ';
+    let resultState = 'idle';
+
+    if (state.error) {
+      exprText = state.expr;
+      resultText = state.error;
+      resultState = 'error';
+    } else if (state.done) {
+      exprText = `${state.expr} =`;
+      resultText = show(state.ans);
+      resultState = 'final';
+    } else if (!state.expr) {
+      resultText = '0';
+    } else if (PLAIN_NUMBER.test(state.expr)) {
+      resultText = state.expr;
+      resultState = 'typing';
+    } else {
+      exprText = state.expr;
+      const value = tryEvaluate(state.expr);
+      if (value !== null) resultText = show(value);
+      resultState = 'preview';
+    }
+
+    el.expr.textContent = exprText;
+    el.expr.scrollLeft = el.expr.scrollWidth;
+    el.result.textContent = resultText;
+    el.result.dataset.state = resultState;
+    fitText(el.result, resultState === 'error' ? 22 : 40, 14);
+
+    el.chipAngle.textContent = state.angle.toUpperCase();
+    el.chipSecond.dataset.on = String(state.second);
+    el.chipMem.dataset.on = String(state.hasMem);
+
+    for (const [button, spec] of buttons) {
+      if (spec.act === 'second') {
+        button.setAttribute('aria-pressed', String(state.second));
+      } else if (spec.act === 'angle') {
+        button.textContent = state.angle.toUpperCase();
+        button.setAttribute('aria-label',
+          `Angle mode ${state.angle === 'deg' ? 'degrees' : 'radians'}. Press to switch.`);
+      } else if (spec.alt) {
+        const useAlt = state.second;
+        button.innerHTML = useAlt ? spec.alt : spec.label;
+        button.setAttribute('aria-label', useAlt ? spec.altAria : spec.aria);
+      }
+    }
+    renderHistory();
+  }
+
+  function announce(message) {
+    el.live.textContent = '';
+    window.setTimeout(() => { el.live.textContent = message; }, 30);
+  }
+
+  /* ---------- Copy ---------- */
+  function resultAsText() {
+    if (state.error || !state.expr) return null;
+    if (state.done) return Calc.format(state.ans);
+    if (PLAIN_NUMBER.test(state.expr)) return state.expr.replace(/−/g, '-');
+    const value = tryEvaluate(state.expr);
+    return value === null ? null : Calc.format(value);
+  }
+
+  let copyTimer = 0;
+  function flashCopy(label) {
+    el.copy.textContent = label;
+    window.clearTimeout(copyTimer);
+    copyTimer = window.setTimeout(() => { el.copy.textContent = 'Copy'; }, 1400);
+  }
+
+  async function copyResult() {
+    const text = resultAsText();
+    if (text === null) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      flashCopy('Copied');
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(el.result);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      flashCopy('Selected');
+    }
+  }
+
+  /* ---------- Events ---------- */
+  function wirePad(container) {
+    container.addEventListener('click', (event) => {
+      const button = event.target.closest('button.key');
+      if (!button || !buttons.has(button)) return;
+      press(buttons.get(button));
+      if (event.detail > 0) button.blur(); // mouse/touch: keep Enter free for "="
+    });
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const onButton = event.target instanceof Element && event.target.closest('button');
+    const { key } = event;
+
+    if ((key === 'Enter' || key === ' ') && onButton) return; // let focused buttons activate
+
+    let handled = true;
+    if (/^\d$/.test(key)) insert(key, 'digit');
+    else if (key === 'Enter' || key === '=') actions.equals();
+    else if (key === 'Backspace') actions.back();
+    else if (key === 'Escape' || key === 'Delete') actions.clear();
+    else if (KEYBOARD[key]) insert(KEYBOARD[key].insert, KEYBOARD[key].kind);
+    else handled = false;
+
+    if (handled) { event.preventDefault(); render(); }
+  });
+
+  el.historyList.addEventListener('click', (event) => {
+    const button = event.target.closest('button.hist-item');
+    if (!button) return;
+    const entry = state.history[Number(button.dataset.index)];
+    if (!entry) return;
+    state.expr = entry.expr.replace(/Ans/g, entry.ans);
+    state.angle = entry.angle;
+    state.done = false;
+    state.error = null;
+    render();
+  });
+
+  el.historyClear.addEventListener('click', () => {
+    state.history = [];
+    saveHistory();
+    render();
+  });
+
+  el.copy.addEventListener('click', copyResult);
+
+  /* Show any unexpected script error on the display instead of failing silently. */
+  window.addEventListener('error', (event) => {
+    el.result.dataset.state = 'error';
+    el.result.style.fontSize = '14px';
+    el.result.textContent = 'Error: ' + (event.message || 'unknown');
+  });
+
+  /* ---------- Start ---------- */
+  buildPad($('pad-mem'), MEMORY_KEYS);
+  buildPad($('pad-fn'), FUNCTION_KEYS);
+  buildPad($('pad-num'), NUMBER_KEYS);
+  ['pad-mem', 'pad-fn', 'pad-num'].forEach((id) => wirePad($(id)));
+  render();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
+})();
+</script>
+</body></html>
